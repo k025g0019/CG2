@@ -39,8 +39,6 @@ void SpriteCommon::CommonSetting() {
 		throw std::logic_error("SpriteCommon is not initialized");
 	}
 	auto* commandList = dxCommon_->GetCommandList();
-	ID3D12DescriptorHeap* heaps[] = {dxCommon_->GetSRVDescriptorHeap()};
-	commandList->SetDescriptorHeaps(1, heaps);
 	commandList->SetGraphicsRootSignature(rootSignature_.Get());
 	commandList->SetPipelineState(pipelineState_.Get());
 	commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

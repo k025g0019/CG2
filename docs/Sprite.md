@@ -4,7 +4,9 @@
 
 ## 現在のシーンで確認する
 
-起動後に **F2** を押すと、3枚のスプライトの表示を切り替えられます。初期状態では非表示です。編集画面が重なる場合は **F1** で編集画面を閉じてから確認します。ImGuiの入力欄を操作している間はF2の処理を行いません。
+現在は `main → SpriteScene → Sprite` の順で初期化・更新・描画し、起動時に `uvChecker.png` を1枚表示します。**F2** で表示を切り替えられます。Debug / Developmentの **Sprite Settings** では、位置・大きさ・回転・色を変更できます。**Show ImGui demo** で公式デモを表示します。[第07章の実装メモ](Chapter07.md)も参照してください。
+
+以下の3枚の表示例は花火用の `GameScene::InitializeSprites` に残しています。現在の起動経路からは呼んでいません。
 
 | 表示例 | 設定 |
 |---|---|
@@ -12,7 +14,7 @@
 | 2枚目 | 同じ画像の右上256×256を切り抜き、192×192で表示。中央アンカー、0.25ラジアン回転、左右・上下反転、色とアルファの変更 |
 | 3枚目 | `monsterBall.png` を240×120で表示 |
 
-設定の実例は `project/Application/GameScene.cpp` の `InitializeSprites` にあります。1枚目と2枚目は同じテクスチャハンドル・画像リソース・SRVを使います。花火の `hosi.png` も同じ `TextureManager` で管理するため、このシーンが読み込む画像は合計3種類です。
+設定の実例は `project/Application/GameScene.cpp` の `InitializeSprites` にあります。1枚目と2枚目は同じテクスチャハンドル・画像リソース・SRVを使います。
 
 この変更ではビルド、シェーダーコンパイル、アプリの実行、テスト実行を行っていません。F2での実際の表示確認は未実施です。
 
@@ -22,9 +24,11 @@
 
 ```cpp
 // アプリケーションで1組用意する。
-// 現在はSRVの0番をImGui、4番をパーティクルに使用している。
+// ImGui・画像・パーティクルが共用するSRVヒープを用意する。
+SrvManager srvManager;
+srvManager.Initialize(directXCommon);
 TextureManager textureManager;
-textureManager.Initialize(directXCommon, 5, DirectXCommon::kMaxSRVCount - 5);
+textureManager.Initialize(directXCommon, &srvManager);
 SpriteCommon spriteCommon;
 spriteCommon.Initialize(directXCommon);
 
@@ -43,12 +47,15 @@ sprite.SetIsFlipY(false);
 // Scene / GameObjectのUpdateから呼ぶ。setterの変更を描画バッファへ反映する。
 sprite.Update();
 
-// DirectXCommon::PreDrawの後、3D描画を終えてからスプライトをまとめて描く。
+// DirectXCommon::PreDrawの直後に1フレーム1回だけ呼ぶ。
+srvManager.PreDraw();
+
+// 3D描画を終えてからスプライトをまとめて描く。
 spriteCommon.CommonSetting();
 sprite.Draw();
 ```
 
-実際のシーンでは `main → GameScene → Sprite` の順で初期化・更新・描画します。複数枚描く場合は別々の `Sprite` インスタンスを用意し、`CommonSetting` はそのまとまりの直前に一度呼びます。後から描いたスプライトが前面になります。3D描画へ戻る場合は、3D用ルートシグネチャ・PSOなどを設定し直してください。
+現在は `main → SpriteScene → Sprite` の順で初期化・更新・描画します。複数枚描く場合は別々の `Sprite` インスタンスを用意し、`CommonSetting` はそのまとまりの直前に一度呼びます。後から描いたスプライトが前面になります。3D描画へ戻る場合は、3D用ルートシグネチャ・PSOなどを設定し直してください。
 
 ## 設定項目
 
@@ -86,7 +93,7 @@ sprite.Draw();
 
 `TextureManager::LoadTexture` はパスを正規化して検索し、読み込み済みなら既存ハンドルを返します。初回のみWICで画像を読み込み、ミップマップ生成・GPU転送・SRV作成を行います。PNG/JPEG/BMPなどWIC対応の2D画像が対象です。
 
-`GetTexture(handle)` で画像の幅・高さとリソース、`GetSRVGPUDescriptorHandle(handle)` で3D描画にも渡せるSRV、`GetTextureCount()` で読込済みの画像数を参照できます。SRV数の上限は `Initialize` の `maxTextures` で指定し、予約範囲を超えるロードは例外になります。別の管理者が同じSRV範囲を使わないようにしてください。
+`GetTexture(handle)` で画像の幅・高さとリソース、`GetSRVGPUDescriptorHandle(handle)` で3D描画にも渡せるSRV、`GetTextureCount()` で読込済みの画像数を参照できます。SRVは共有する `SrvManager` から割り当てます。上限は `SrvManager::kMaxSRVCount` で指定し、ImGuiやパーティクルも含めて空きがなくなると例外になります。
 
 転送専用のコマンドリストでロードを行い、完了を待ってから転送元の一時バッファを解放します。初回ロードは同期処理なので、通常はシーンの初期化中にまとめて行います。
 

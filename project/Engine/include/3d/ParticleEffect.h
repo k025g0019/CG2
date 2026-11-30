@@ -31,6 +31,8 @@ struct ParticleCameraData {
 static_assert(sizeof(ParticleInstanceData) == sizeof(Vector4) * 7);
 static_assert(sizeof(ParticleCameraData) == sizeof(float) * 28);
 
+class SrvManager;
+
 class ParticleEffect {
 public:
 	struct Settings {
@@ -83,10 +85,10 @@ public:
 
 	bool Initialize(
 		ID3D12Device* device,
-		ID3D12DescriptorHeap* srvHeap,
-		UINT descriptorSize,
-		UINT srvIndex,
+		SrvManager* srvManager,
 		const Settings& settings);
+	// GPU処理完了後、SrvManagerの終了より先に呼ぶ。
+	void Finalize();
 	bool Spawn(const ParticleParameters& parameters);
 	// 一定間隔で更新した粒子を、指定フレームまで進んだ状態で生成する。
 	bool Spawn(const ParticleParameters& parameters, int elapsedSteps, float stepSeconds);
@@ -134,4 +136,6 @@ private:
 	ParticleCameraData cameraData_{};
 	std::size_t preparedCount_ = 0;
 	D3D12_GPU_DESCRIPTOR_HANDLE instanceSrvHandle_{};
+	SrvManager* srvManager_ = nullptr;
+	uint32_t srvIndex_ = 0;
 };

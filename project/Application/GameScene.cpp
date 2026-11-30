@@ -8,12 +8,11 @@
 #include <stdexcept>
 #include <utility>
 
-bool GameScene::Initialize(ID3D12Device* device, ID3D12DescriptorHeap* srvHeap,
-                           UINT descriptorSize, UINT particleSrvIndex, IXAudio2* audioEngine) {
+bool GameScene::Initialize(ID3D12Device* device, SrvManager* srvManager, IXAudio2* audioEngine) {
 	ParticleEffect::Settings settings{};
 	settings.maxParticles = fireworks::kMaxLiveParticles;
 	settings.minVisibleAlpha = 0.1f;
-	if (!particles_.Initialize(device, srvHeap, descriptorSize, particleSrvIndex, settings)) {
+	if (!particles_.Initialize(device, srvManager, settings)) {
 		return false;
 	}
 	audio_.Initialize(audioEngine);
@@ -126,6 +125,7 @@ void GameScene::Draw(ID3D12GraphicsCommandList* commandList,
 
 void GameScene::Finalize() {
 	audio_.StopAll();
+	particles_.Finalize();
 	for (Sprite& sprite : sprites_) {
 		sprite.Finalize();
 	}

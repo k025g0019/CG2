@@ -1,4 +1,5 @@
 ﻿#include "3d/ParticleEffect.h"
+#include "base/SrvManager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,18 +13,30 @@ ParticleEffect::ParticleEffect() : randomEngine_(std::random_device{}()) {
 }
 
 ParticleEffect::~ParticleEffect() {
+	Finalize();
+}
+
+void ParticleEffect::Finalize() {
 	if (instanceResource_ != nullptr && instanceData_ != nullptr) {
 		instanceResource_->Unmap(0, nullptr);
 	}
+	instanceData_ = nullptr;
+	instanceResource_.Reset();
+	if (srvManager_ != nullptr) {
+		srvManager_->Free(srvIndex_);
+		srvManager_ = nullptr;
+	}
+	instanceSrvHandle_ = {};
+	preparedCount_ = 0;
+	particles_.clear();
 }
 
 bool ParticleEffect::Initialize(
 	ID3D12Device* device,
-	ID3D12DescriptorHeap* srvHeap,
-	UINT descriptorSize,
-	UINT srvIndex,
+	SrvManager* srvManager,
 	const Settings& settings) {
-	if (device == nullptr || srvHeap == nullptr || settings.maxParticles == 0 ||
+	if (device == nullptr || srvManager == nullptr || !srvManager->CanAllocate() ||
+		instanceResource_ != nullptr || settings.maxParticles == 0 ||
 		!std::isfinite(settings.minVisibleAlpha) ||
 		settings.minVisibleAlpha < 0.0f || settings.minVisibleAlpha > 1.0f ||
 		settings.maxParticles > (std::numeric_limits<UINT>::max)()) {
@@ -58,20 +71,11 @@ bool ParticleEffect::Initialize(
 		return false;
 	}
 
-	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
-	srvDesc.Format = DXGI_FORMAT_UNKNOWN;
-	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
-	srvDesc.Buffer.FirstElement = 0;
-	srvDesc.Buffer.NumElements = static_cast<UINT>(settings_.maxParticles);
-	srvDesc.Buffer.StructureByteStride = sizeof(ParticleInstanceData);
-	srvDesc.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_NONE;
-
-	D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = srvHeap->GetCPUDescriptorHandleForHeapStart();
-	cpuHandle.ptr += static_cast<SIZE_T>(descriptorSize) * srvIndex;
-	instanceSrvHandle_ = srvHeap->GetGPUDescriptorHandleForHeapStart();
-	instanceSrvHandle_.ptr += static_cast<UINT64>(descriptorSize) * srvIndex;
-	device->CreateShaderResourceView(instanceResource_.Get(), &srvDesc, cpuHandle);
+	srvIndex_ = srvManager->Allocate();
+	srvManager_ = srvManager;
+	srvManager_->CreateSRVforStructuredBuffer(srvIndex_, instanceResource_.Get(),
+		static_cast<UINT>(settings_.maxParticles), sizeof(ParticleInstanceData));
+	instanceSrvHandle_ = srvManager_->GetGPUDescriptorHandle(srvIndex_);
 	return true;
 }
 

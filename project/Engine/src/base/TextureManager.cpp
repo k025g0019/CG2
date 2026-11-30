@@ -1,6 +1,7 @@
 ﻿#include "base/TextureManager.h"
 
 #include "base/DirectXCommon.h"
+#include "base/SrvManager.h"
 #include "motion/StringUtility.h"
 #pragma warning(push, 0)
 #include "externals/DirectXTex/DirectXTex.h"
@@ -74,18 +75,14 @@ namespace {
 	}
 }
 
-void TextureManager::Initialize(DirectXCommon* dxCommon, uint32_t firstSrvIndex, uint32_t maxTextures) {
-	if (dxCommon == nullptr || dxCommon_ != nullptr) {
+void TextureManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
+	if (dxCommon == nullptr || srvManager == nullptr ||
+		srvManager->GetDescriptorHeap() == nullptr || dxCommon_ != nullptr) {
 		throw std::logic_error("TextureManager::Initialize: invalid initialization");
 	}
-	const UINT capacity = dxCommon->GetSRVDescriptorHeap()->GetDesc().NumDescriptors;
-	if (firstSrvIndex >= capacity || maxTextures == 0 || maxTextures > capacity - firstSrvIndex) {
-		throw std::invalid_argument("TextureManager: invalid SRV range");
-	}
-	textures_.reserve(maxTextures);
+	textures_.reserve(SrvManager::kMaxSRVCount);
 	dxCommon_ = dxCommon;
-	firstSrvIndex_ = firstSrvIndex;
-	maxTextures_ = maxTextures;
+	srvManager_ = srvManager;
 }
 
 uint32_t TextureManager::LoadTexture(const std::string& filePath) {
@@ -106,8 +103,8 @@ uint32_t TextureManager::LoadTexture(const std::string& filePath) {
 	if (existing != textureHandles_.end()) {
 		return existing->second;
 	}
-	if (textures_.size() >= maxTextures_) {
-		throw std::runtime_error("TextureManager: reserved SRV range is full");
+	if (!srvManager_->CanAllocate()) {
+		throw std::runtime_error("TextureManager: SRV heap is full");
 	}
 
 	DirectX::TexMetadata metadata{};
@@ -140,15 +137,10 @@ uint32_t TextureManager::LoadTexture(const std::string& filePath) {
 	UploadTexture(dxCommon_, texture.resource.Get(), mipImages);
 
 	const uint32_t handle = static_cast<uint32_t>(textures_.size());
-	const uint32_t srvIndex = firstSrvIndex_ + handle;
-	D3D12_SHADER_RESOURCE_VIEW_DESC srvDescription{};
-	srvDescription.Format = metadata.format;
-	srvDescription.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	srvDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-	srvDescription.Texture2D.MipLevels = static_cast<UINT>(metadata.mipLevels);
-	dxCommon_->GetDevice()->CreateShaderResourceView(texture.resource.Get(), &srvDescription,
-		dxCommon_->GetSRVCPUDescriptorHandle(srvIndex));
-	texture.srvHandleGPU = dxCommon_->GetSRVGPUDescriptorHandle(srvIndex);
+	texture.srvIndex = srvManager_->Allocate();
+	srvManager_->CreateSRVforTexture2D(texture.srvIndex, texture.resource.Get(),
+		metadata.format, static_cast<UINT>(metadata.mipLevels));
+	texture.srvHandleGPU = srvManager_->GetGPUDescriptorHandle(texture.srvIndex);
 	textures_.push_back(std::move(texture));
 	textureHandles_.emplace(std::move(key), handle);
 	return handle;
@@ -166,9 +158,11 @@ D3D12_GPU_DESCRIPTOR_HANDLE TextureManager::GetSRVGPUDescriptorHandle(uint32_t t
 }
 
 void TextureManager::Finalize() {
+	for (const auto& texture : textures_) {
+		srvManager_->Free(texture.srvIndex);
+	}
 	textureHandles_.clear();
 	textures_.clear();
 	dxCommon_ = nullptr;
-	firstSrvIndex_ = 0;
-	maxTextures_ = 0;
+	srvManager_ = nullptr;
 }

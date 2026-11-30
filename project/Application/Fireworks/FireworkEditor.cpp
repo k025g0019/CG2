@@ -20,7 +20,7 @@
 #include <type_traits>
 #include <utility>
 
-#include "externals/imgui/imgui.h"
+#include "debug/Imgui.h"
 
 #pragma comment(lib, "comdlg32.lib")
 

@@ -1,17 +1,12 @@
-#include "3d/Object3dCommon.h"
+﻿#include "3d/Object3dCommon.h"
 #include "3d/Model.h"
+#include "3d/LightGroup.h"
 #include "math/Vector.h"
 
 #include <filesystem>
 
 namespace {
 	using Microsoft::WRL::ComPtr;
-
-	struct DirectionalLight {
-		Vector4 color;
-		Vector3 direction;
-		float intensity;
-	};
 
 	ComPtr<IDxcBlob> Compile(const wchar_t* path, const wchar_t* profile,
 	                         IDxcUtils* utils, IDxcCompiler3* compiler, IDxcIncludeHandler* includes) {
@@ -113,22 +108,8 @@ bool Object3dCommon::Initialize(ID3D12Device* device, TextureManager* textures,
 	if (FAILED(device->CreateGraphicsPipelineState(&pso,
 		IID_PPV_ARGS(pipelineState_.GetAddressOf())))) { return false; }
 
-	D3D12_HEAP_PROPERTIES heap{};
-	heap.Type = D3D12_HEAP_TYPE_UPLOAD;
-	D3D12_RESOURCE_DESC desc{};
-	desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-	desc.Width = 256;
-	desc.Height = 1;
-	desc.DepthOrArraySize = 1;
-	desc.MipLevels = 1;
-	desc.SampleDesc.Count = 1;
-	desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-	if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
-		&desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-		IID_PPV_ARGS(lightResource_.GetAddressOf())))) { return false; }
-	DirectionalLight* light = nullptr;
-	if (FAILED(lightResource_->Map(0, nullptr, reinterpret_cast<void**>(&light)))) { return false; }
-	*light = {{1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, -1.0f, 0.0f}, 1.0f};
+	defaultLights_ = std::make_unique<LightGroup>();
+	if (!defaultLights_->Initialize(device)) { return false; }
 	device_ = device;
 	textures_ = textures;
 	return true;
@@ -148,12 +129,16 @@ void Object3dCommon::ApplyDrawSettings(ID3D12GraphicsCommandList* commandList) c
 	commandList->SetGraphicsRootSignature(rootSignature_.Get());
 	commandList->SetPipelineState(pipelineState_.Get());
 	commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	commandList->SetGraphicsRootConstantBufferView(2, lightResource_->GetGPUVirtualAddress());
+	commandList->SetGraphicsRootConstantBufferView(2, defaultLights_->GetGpuAddress());
+}
+
+LightGroup& Object3dCommon::GetDefaultLightGroup() {
+	return *defaultLights_;
 }
 
 void Object3dCommon::Finalize() {
 	models_.clear();
-	lightResource_.Reset();
+	defaultLights_.reset();
 	pipelineState_.Reset();
 	rootSignature_.Reset();
 	device_ = nullptr;

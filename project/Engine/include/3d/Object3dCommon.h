@@ -6,6 +6,7 @@
 #include <d3d12.h>
 #include <dxcapi.h>
 #include <wrl.h>
+#include "3d/LightGroup.h"
 
 class Model;
 class TextureManager;
@@ -17,6 +18,7 @@ public:
 		IDxcUtils* utils, IDxcCompiler3* compiler, IDxcIncludeHandler* includes);
 	std::shared_ptr<const Model> LoadModel(const std::string& filePath);
 	void ApplyDrawSettings(ID3D12GraphicsCommandList* commandList) const;
+	LightGroup& GetDefaultLightGroup();
 	void Finalize();
 
 private:
@@ -25,5 +27,5 @@ private:
 	std::unordered_map<std::string, std::shared_ptr<Model>> models_;
 	Microsoft::WRL::ComPtr<ID3D12RootSignature> rootSignature_;
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> pipelineState_;
-	Microsoft::WRL::ComPtr<ID3D12Resource> lightResource_;
+	std::unique_ptr<LightGroup> defaultLights_;
 };

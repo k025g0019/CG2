@@ -1,4 +1,4 @@
-//========================================
+﻿//========================================
 // ライトの計算
 //========================================
 
@@ -71,6 +71,8 @@ struct LightGroupData
     float2 padding;
 
     AmbientLightData ambient;
+    float3 cameraPosition;
+    float cameraPadding;
 };
 
 //----------------------------------------
@@ -92,6 +94,17 @@ float ComputeDiffuseFactor(float3 normal, float3 toLight, int lightingMode)
 
     const float halfLambert = cosAngle * 0.5f + 0.5f;
     return halfLambert * halfLambert;
+}
+
+// 光源と視線の中間ベクトルを使う Blinn-Phong の鏡面反射。
+float ComputeSpecularFactor(float3 normal, float3 toLight, float3 toView, float shininess)
+{
+    if (dot(normal, toLight) <= 0.0f)
+    {
+        return 0.0f;
+    }
+    const float3 halfVector = normalize(toLight + toView);
+    return pow(saturate(dot(normal, halfVector)), max(shininess, 1.0f));
 }
 
 //----------------------------------------
@@ -132,14 +145,18 @@ float ComputeSpotAttenuation(float3 toSurface, float3 spotDirection, float cosOu
 //----------------------------------------
 
 // shadow は平行光源だけに掛ける。影を落とせるのは平行光源だけのため。
-// 戻り値は baseColor へ掛ける前の「光の量」。
+// 戻り値は baseColor へ掛ける拡散光。鏡面光は out 引数へ分けて返す。
 float3 ComputeLighting(
     LightGroupData lights,
     float3 worldPosition,
     float3 normal,
     int lightingMode,
-    float shadow)
+    float shadow,
+    float shininess,
+    out float3 specularAmount)
 {
+	const float3 toView = normalize(lights.cameraPosition - worldPosition);
+	specularAmount = 0.0f;
     //------------------------------
     // 環境光
     //------------------------------
@@ -159,6 +176,9 @@ float3 ComputeLighting(
 
         lightAmount +=
             lights.directional.color.rgb * diffuseFactor * lights.directional.intensity * shadow;
+		specularAmount += lights.directional.color.rgb *
+			ComputeSpecularFactor(normal, toLight, toView, shininess) *
+			lights.directional.intensity * shadow;
     }
 
     //------------------------------
@@ -189,6 +209,9 @@ float3 ComputeLighting(
             ComputeDistanceAttenuation(distanceToLight, pointLight.range, pointLight.decay);
 
         lightAmount += pointLight.color.rgb * diffuseFactor * pointLight.intensity * attenuation;
+		specularAmount += pointLight.color.rgb *
+			ComputeSpecularFactor(normal, toLight, toView, shininess) *
+			pointLight.intensity * attenuation;
     }
 
     //------------------------------
@@ -232,6 +255,9 @@ float3 ComputeLighting(
 
         lightAmount +=
             spotLight.color.rgb * diffuseFactor * spotLight.intensity * distanceAttenuation * spotAttenuation;
+		specularAmount += spotLight.color.rgb *
+			ComputeSpecularFactor(normal, toLight, toView, shininess) *
+			spotLight.intensity * distanceAttenuation * spotAttenuation;
     }
 
     return lightAmount;

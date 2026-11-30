@@ -1,12 +1,10 @@
-#include "3d/LightGroup.h"
-#include "3d/LightGroup.h"
+﻿#include "3d/LightGroup.h"
 
 
 #include <cmath>
+#include <cstddef>
 
-#include "base/DirectXCommon.h"
 #include "math/MathUtil.h"
-#include "resources/shaders/Lihting.hlsli"
 
 
 namespace {
@@ -20,8 +18,29 @@ namespace {
 // 初期化処理
 //========================================
 
-void LightGroup::Initialize() {
-	constantBuffer_.Initialize(Engine::GetDirectXCommon()->GetDevice());
+bool LightGroup::Initialize(ID3D12Device* device) {
+	if (device == nullptr) {
+		return false;
+	}
+	D3D12_HEAP_PROPERTIES heap{};
+	heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+	D3D12_RESOURCE_DESC desc{};
+	desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+	desc.Width = (sizeof(ConstBufferDataLightGroup) + 255) & ~size_t(255);
+	desc.Height = 1;
+	desc.DepthOrArraySize = 1;
+	desc.MipLevels = 1;
+	desc.SampleDesc.Count = 1;
+	desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+	if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+		D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+		IID_PPV_ARGS(constantBuffer_.GetAddressOf())))) {
+		return false;
+	}
+	if (FAILED(constantBuffer_->Map(0, nullptr, reinterpret_cast<void**>(&mappedData_)))) {
+		constantBuffer_.Reset();
+		return false;
+	}
 
 	// 既定のスポットライトは余弦が 0 のまま。使う前に角度を入れてもらう。
 	for (SpotLightData& spotLight : data_.spotLights) {
@@ -30,6 +49,7 @@ void LightGroup::Initialize() {
 	}
 
 	Update();
+	return true;
 }
 
 //========================================
@@ -37,7 +57,7 @@ void LightGroup::Initialize() {
 //========================================
 
 void LightGroup::Update() {
-	ConstBufferDataLightGroup* destination = constantBuffer_.Data();
+	ConstBufferDataLightGroup* destination = mappedData_;
 	if (destination == nullptr) {
 		return;
 	}

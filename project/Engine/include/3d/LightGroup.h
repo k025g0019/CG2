@@ -1,8 +1,9 @@
-#pragma once
+﻿#pragma once
 #pragma once
 
 
 #include <d3d12.h>
+#include <wrl.h>
 
 #include <cstdint>
 
@@ -32,20 +33,22 @@ struct ConstBufferDataLightGroup {
 	float padding[2]{};
 
 	AmbientLightData ambient;
+	Vector3 cameraPosition{};
+	float cameraPadding = 0.0f;
 };
 
 // HLSL 側の LightGroupData と 1 byte でもずれると、別の光の値を読んで
 // 静かに壊れる。足し引きしたらここの数値も直すこと。
-static_assert(sizeof(ConstBufferDataLightGroup) == 1360);
+static_assert(sizeof(ConstBufferDataLightGroup) == 1376);
 
 //------------------------------
 // ライト群
 //------------------------------
 
-// シーンの光をまとめて持ち、Model へ渡す。
+// シーンの光をまとめて持ち、Object3d へ渡す。
 //
 //   LightGroup lights;
-//   lights.Initialize();
+//   lights.Initialize(device);
 //
 //   lights.GetDirectionalLight().direction = {0.4f, -1.0f, 0.5f};
 //
@@ -53,9 +56,9 @@ static_assert(sizeof(ConstBufferDataLightGroup) == 1360);
 //   lights.GetPointLight(lampIndex)->color = Color::kYellow;
 //
 //   lights.Update();                 // 値を変えたフレームで呼ぶ
-//   model->SetLightGroup(&lights);
+//   object.SetLightGroup(&lights);
 //
-// SetLightGroup を呼ばなかった Model は、ModelCommon が持つ既定の光で描かれる。
+// SetLightGroup を呼ばなかった Object3d は、Object3dCommon が持つ既定の光で描かれる。
 // 既定は「斜め上からの白い平行光源 + 弱い環境光」で、点光源とスポットは無い。
 //
 // 光の数には上限がある。超えた分は無視され、警告を 1 回だけ出す。
@@ -75,7 +78,7 @@ public:
 	// 初期化処理
 	//------------------------------
 
-	void Initialize();
+	bool Initialize(ID3D12Device* device);
 
 	//------------------------------
 	// 更新処理
@@ -100,6 +103,7 @@ public:
 
 	AmbientLightData& GetAmbientLight() { return data_.ambient; }
 	const AmbientLightData& GetAmbientLight() const { return data_.ambient; }
+	void SetCameraPosition(const Vector3& position) { data_.cameraPosition = position; }
 
 	//------------------------------
 	// 点光源の設定処理
@@ -146,8 +150,12 @@ public:
 	// 取得処理
 	//------------------------------
 
-	D3D12_GPU_VIRTUAL_ADDRESS GetGpuAddress() const { return constantBuffer_.GetGpuAddress(); }
+	D3D12_GPU_VIRTUAL_ADDRESS GetGpuAddress() const {
+		return constantBuffer_ ? constantBuffer_->GetGPUVirtualAddress() : 0;
+	}
 
 private:
 	ConstBufferDataLightGroup data_{};
+	Microsoft::WRL::ComPtr<ID3D12Resource> constantBuffer_;
+	ConstBufferDataLightGroup* mappedData_ = nullptr;
 };

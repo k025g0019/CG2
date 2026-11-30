@@ -31,7 +31,6 @@
 #include "3d/Object3d.h"
 #include "3d/Object3dCommon.h"
 #include "3d/ParticleEffect.h"
-#include "Application/GameScene.h"
 #include "base/CrashHandler.h"
 #include "base/DirectXCommon.h"
 #include "base/TextureManager.h"
@@ -678,7 +677,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 	//GameScene gameScene;
 	//if (!gameScene.Initialize(device, srvDescriptorHeap, srvDescriptorSize, kParticleSrvIndex, xAudio2)) {
-		//return 1;
+	//return 1;
 	//}
 	Object3dCommon objectCommon;
 	if (!objectCommon.Initialize(device, &textureManager,
@@ -686,6 +685,26 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	                             directXCommon->GetIncludeHandler())) {
 		return 1;
 	}
+	// 3D オブジェクト共通のライト。位置・角度・強さはここから調整できる。
+	LightGroup& lights = objectCommon.GetDefaultLightGroup();
+	PointLightData pointLight{};
+	pointLight.position = {-5.0f, 2.0f, -2.0f};
+	pointLight.color = {1.0f, 0.65f, 0.35f, 1.0f};
+	pointLight.intensity = 3.0f;
+	pointLight.range = 7.0f;
+	lights.AddPointLight(pointLight);
+
+	SpotLightData spotLight{};
+	spotLight.position = {0.0f, 3.0f, -3.0f};
+	spotLight.direction = {0.0f, -0.5f, 1.0f};
+	spotLight.color = {0.35f, 0.55f, 1.0f, 1.0f};
+	spotLight.intensity = 4.0f;
+	spotLight.range = 10.0f;
+	const int32_t spotIndex = lights.AddSpotLight(spotLight);
+	if (spotIndex >= 0) {
+		lights.SetSpotLightAngle(spotIndex, {});
+	}
+	lights.Update();
 	const auto planeModel = objectCommon.LoadModel("resources/obj/axis.obj");
 	const auto fenceModel = objectCommon.LoadModel("resources/obj/multiMesh.obj");
 	if (!planeModel || !fenceModel) {
@@ -703,7 +722,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	objects[2].SetPosition({5.0f, 0.0f, 0.0f});
 	for (Object3d& object : objects) {
 		object.SetScale({1.0f, 1.0f, 1.0f});
+		object.SetShininess(32.0f);
+		object.SetSpecularStrength(0.5f);
 	}
+	// 右のモデルだけ Y 方向へ伸ばし、法線補正後のハイライトを確認する。
+	objects[2].SetScale({1.0f, 1.5f, 1.0f});
 	bool useFenceForFirstObject = false;
 
 	//GameScene gameScene;
@@ -949,6 +972,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			cameraTransform.rotate,
 			cameraTransform.translate
 		);
+		// 鏡面反射は現在の視点に依存するため、カメラ移動後に GPU へ送る。
+		lights.SetCameraPosition(cameraTransform.translate);
+		lights.Update();
 
 		viewMatrix = Inverse(cameraMatrix);
 
@@ -957,6 +983,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			object.Update(viewProjectionMatrix);
 		}
 #ifdef USE_IMGUI
+
+		if (PointLightData* light = lights.GetPointLight(0)) {
+			ImGui::DragFloat3("Point position", &light->position.x, 0.1f);
+			ImGui::DragFloat("Point intensity", &light->intensity, 0.1f, 0.0f);
+			ImGui::DragFloat("Point range", &light->range, 0.1f, 0.1f);
+		}
+
 		ImGui::Render();
 #endif
 		//========================================
@@ -969,8 +1002,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		directXCommon->PreDraw();
 
 
-		objectCommon.ApplyDrawSettings(commandList);
 		for (const Object3d& object : objects) {
+			// オブジェクト別のライトが設定された後も、次の描画は既定ライトから始める。
+			objectCommon.ApplyDrawSettings(commandList);
 			object.Draw(commandList);
 		}
 #ifdef USE_IMGUI

@@ -1,4 +1,4 @@
-#include "Application/Fireworks/FireworkEditor.h"
+﻿#include "Application/Fireworks/FireworkEditor.h"
 
 #ifdef USE_IMGUI
 
@@ -20,7 +20,7 @@
 #include <type_traits>
 #include <utility>
 
-#include "../imgui/imgui.h"
+#include "debug/Imgui.h"
 
 #pragma comment(lib, "comdlg32.lib")
 

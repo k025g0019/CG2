@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <array>
 #include <chrono>
@@ -17,7 +17,6 @@ public:
 	//------------------------------
 
 	static constexpr uint32_t kSwapChainBufferCount = 2;
-	static constexpr uint32_t kMaxSRVCount = 128;
 
 
 	//------------------------------
@@ -52,10 +51,6 @@ public:
 		return commandQueue_.Get();
 	}
 
-	ID3D12DescriptorHeap* GetSRVDescriptorHeap() const {
-		return srvDescriptorHeap_.Get();
-	}
-
 	IDXGISwapChain4* GetSwapChain() const {
 		return swapChain_.Get();
 	}
@@ -82,16 +77,6 @@ public:
 	// ディスクリプタハンドル取得
 	//------------------------------
 
-	D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCPUDescriptorHandle(
-		uint32_t index) const;
-
-	D3D12_GPU_DESCRIPTOR_HANDLE GetSRVGPUDescriptorHandle(
-		uint32_t index) const;
-
-	uint32_t GetSRVDescriptorSize() const {
-		return srvDescriptorSize_;
-	}
-
 	void ResetCommandList();
 	void ExecuteCommandListAndWait();
 
@@ -109,7 +94,6 @@ private:
 	void InitializeFence();
 	void InitializeViewport();
 	void InitializeDXCCompiler();
-	void InitializeImGui();
 
 
 	//------------------------------
@@ -189,11 +173,9 @@ private:
 	//------------------------------
 
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvDescriptorHeap_;
-	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> srvDescriptorHeap_;
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvDescriptorHeap_;
 
 	uint32_t rtvDescriptorSize_ = 0;
-	uint32_t srvDescriptorSize_ = 0;
 	uint32_t dsvDescriptorSize_ = 0;
 
 	std::array<
@@ -249,5 +231,4 @@ private:
 	//------------------------------
 
 	bool isInitialized_ = false;
-	bool isImGuiInitialized_ = false;
 };

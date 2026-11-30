@@ -1,4 +1,4 @@
-#include "base/DirectXCommon.h"
+﻿#include "base/DirectXCommon.h"
 
 #include "base/WinApp.h"
 #include "debug/Logger.h"
@@ -8,14 +8,6 @@
 #include <format>
 #include <string>
 #include <thread>
-
-#ifdef USE_IMGUI
-#pragma warning(push, 0)
-#include "../imgui/imgui.h"
-#include "../imgui/imgui_impl_dx12.h"
-#include "../imgui/imgui_impl_win32.h"
-#pragma warning(pop)
-#endif
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -55,7 +47,6 @@ void DirectXCommon::Initialize(WinApp* winApp) {
 	InitializeFence();
 	InitializeViewport();
 	InitializeDXCCompiler();
-	InitializeImGui();
 
 	isInitialized_ = true;
 }
@@ -75,21 +66,6 @@ void DirectXCommon::Finalize() {
 	//------------------------------
 
 	WaitForGPU();
-
-
-	//------------------------------
-	// ImGui終了
-	//------------------------------
-
-#ifdef USE_IMGUI
-	if (isImGuiInitialized_) {
-		ImGui_ImplDX12_Shutdown();
-		ImGui_ImplWin32_Shutdown();
-		ImGui::DestroyContext();
-
-		isImGuiInitialized_ = false;
-	}
-#endif
 
 
 	//------------------------------
@@ -379,10 +355,6 @@ void DirectXCommon::InitializeDescriptorHeaps() {
 		device_->GetDescriptorHandleIncrementSize(
 			D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 
-	srvDescriptorSize_ =
-		device_->GetDescriptorHandleIncrementSize(
-			D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-
 	dsvDescriptorSize_ =
 		device_->GetDescriptorHandleIncrementSize(
 			D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
@@ -396,11 +368,6 @@ void DirectXCommon::InitializeDescriptorHeaps() {
 		D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
 		kSwapChainBufferCount,
 		false);
-
-	srvDescriptorHeap_ = CreateDescriptorHeap(
-		D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-		kMaxSRVCount,
-		true);
 
 	dsvDescriptorHeap_ = CreateDescriptorHeap(
 		D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
@@ -624,76 +591,6 @@ void DirectXCommon::InitializeDXCCompiler() {
 
 
 //========================================
-// ImGui初期化
-//========================================
-
-void DirectXCommon::InitializeImGui() {
-#ifdef USE_IMGUI
-	IMGUI_CHECKVERSION();
-
-	ImGui::CreateContext();
-	ImGui::StyleColorsDark();
-	ImGuiStyle& style = ImGui::GetStyle();
-	// 編集画面の文字と操作領域を、1280x720 のプレビューでも読める大きさにする。
-	style.FontSizeBase = 18.0f;
-	style.WindowPadding = {12.0f, 10.0f};
-	style.FramePadding = {10.0f, 6.0f};
-	style.ItemSpacing = {9.0f, 8.0f};
-	style.Colors[ImGuiCol_Text] = {0.97f, 0.98f, 1.0f, 1.0f};
-	style.Colors[ImGuiCol_TextDisabled] = {0.76f, 0.81f, 0.89f, 1.0f};
-	// 通常の編集画面だけ背景のエフェクトを透かし、プルダウンは透かさない。
-	style.Colors[ImGuiCol_WindowBg] = {0.055f, 0.075f, 0.11f, 0.85f};
-	style.Colors[ImGuiCol_PopupBg] = {0.08f, 0.10f, 0.15f, 1.0f};
-	style.Colors[ImGuiCol_FrameBg] = {0.16f, 0.20f, 0.27f, 1.0f};
-
-	const bool win32Result =
-		ImGui_ImplWin32_Init(winApp_->GetHwnd());
-
-	assert(win32Result);
-
-	const bool dx12Result =
-		ImGui_ImplDX12_Init(
-			device_.Get(),
-			kSwapChainBufferCount,
-			DXGI_FORMAT_R8G8B8A8_UNORM,
-			srvDescriptorHeap_.Get(),
-			GetSRVCPUDescriptorHandle(0),
-			GetSRVGPUDescriptorHandle(0));
-
-	assert(dx12Result);
-
-	ImGuiIO& io = ImGui::GetIO();
-	// 日本語を表示できる Windows 標準フォントを使う。見つからない環境では英数字の標準フォントに戻す。
-	ImFontConfig fontConfig{};
-	fontConfig.SizePixels = style.FontSizeBase;
-	ImFont* editorFont = nullptr;
-	char windowsDirectory[MAX_PATH]{};
-	const UINT directoryLength = GetWindowsDirectoryA(windowsDirectory, MAX_PATH);
-	if (directoryLength > 0 && directoryLength < MAX_PATH) {
-		const char* fontNames[] = {"meiryo.ttc", "YuGothM.ttc", "msgothic.ttc"};
-		for (const char* fontName : fontNames) {
-			const std::string fontPath = std::string(windowsDirectory) + "\\Fonts\\" + fontName;
-			if (GetFileAttributesA(fontPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
-				editorFont = io.Fonts->AddFontFromFileTTF(fontPath.c_str(),
-				                                          style.FontSizeBase, &fontConfig,
-				                                          io.Fonts->GetGlyphRangesJapanese());
-				if (editorFont != nullptr) {
-					break;
-				}
-			}
-		}
-	}
-	if (editorFont == nullptr) {
-		io.Fonts->AddFontDefaultVector(&fontConfig);
-	}
-	io.Fonts->Build();
-
-	isImGuiInitialized_ = true;
-#endif
-}
-
-
-//========================================
 // 描画前処理
 //========================================
 
@@ -757,19 +654,6 @@ void DirectXCommon::PreDraw() {
 	commandList_->RSSetScissorRects(
 		1,
 		&scissorRect_);
-
-
-	//------------------------------
-	// ディスクリプタヒープ設定
-	//------------------------------
-
-	ID3D12DescriptorHeap* descriptorHeaps[] = {
-		srvDescriptorHeap_.Get(),
-	};
-
-	commandList_->SetDescriptorHeaps(
-		1,
-		descriptorHeaps);
 
 
 	//------------------------------
@@ -955,30 +839,6 @@ DirectXCommon::CreateDescriptorHeap(
 	assert(SUCCEEDED(hr));
 
 	return descriptorHeap;
-}
-
-
-//========================================
-// SRVハンドル取得処理
-//========================================
-
-D3D12_CPU_DESCRIPTOR_HANDLE
-DirectXCommon::GetSRVCPUDescriptorHandle(
-	uint32_t index) const {
-	return GetCPUDescriptorHandle(
-		srvDescriptorHeap_.Get(),
-		srvDescriptorSize_,
-		index);
-}
-
-
-D3D12_GPU_DESCRIPTOR_HANDLE
-DirectXCommon::GetSRVGPUDescriptorHandle(
-	uint32_t index) const {
-	return GetGPUDescriptorHandle(
-		srvDescriptorHeap_.Get(),
-		srvDescriptorSize_,
-		index);
 }
 
 

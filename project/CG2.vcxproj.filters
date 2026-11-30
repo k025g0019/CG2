@@ -315,4 +315,10 @@
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Application\SpriteScene.cpp"><Filter>ソース ファイル\application</Filter></ClCompile>
+    <ClCompile Include="Engine\src\base\SrvManager.cpp"><Filter>ソース ファイル\engine\base</Filter></ClCompile>
+    <ClInclude Include="Application\SpriteScene.h"><Filter>ヘッダー ファイル\application</Filter></ClInclude>
+    <ClInclude Include="Engine\include\base\SrvManager.h"><Filter>ヘッダー ファイル\base</Filter></ClInclude>
+  </ItemGroup>
 </Project>

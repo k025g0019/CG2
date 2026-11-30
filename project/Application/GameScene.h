@@ -13,11 +13,11 @@
 
 class SpriteCommon;
 class TextureManager;
+class SrvManager;
 
 class GameScene {
 public:
-	bool Initialize(ID3D12Device* device, ID3D12DescriptorHeap* srvHeap,
-	                UINT descriptorSize, UINT particleSrvIndex, IXAudio2* audioEngine);
+	bool Initialize(ID3D12Device* device, SrvManager* srvManager, IXAudio2* audioEngine);
 	void InitializeSprites(SpriteCommon* spriteCommon, TextureManager* textureManager);
 	void Update(const Matrix4x4& cameraMatrix, const Matrix4x4& viewProjection);
 	void Draw(ID3D12GraphicsCommandList* commandList, const ParticleEffect::DrawContext& context) const;

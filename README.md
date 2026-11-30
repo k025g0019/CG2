@@ -3,6 +3,10 @@
 [![ReleaseBuild](https://github.com/k025g0019/CG2/actions/workflows/ReleaseBuild.yml/badge.svg)](https://github.com/k025g0019/CG2/actions/workflows/ReleaseBuild.yml)
 [![.github/workflows/CheckUnwantedFiles.yml](https://github.com/k025g0019/CG2/actions/workflows/CheckUnwantedFiles.yml/badge.svg)](https://github.com/k025g0019/CG2/actions/workflows/CheckUnwantedFiles.yml)
 
+## 第07章の確認課題
+
+現在の起動経路にはスプライト操作用のSpriteSceneを追加しています。Debug / Developmentの **Sprite Settings** で位置・大きさ・回転・色を編集し、公式デモも表示できます。**F2** でスプライトの表示を切り替えます。[実装メモと確認手順](docs/Chapter07.md)を参照してください。
+
 ## 花火大会エディター
 
 スプライトの描画・画像共有・切り抜きなどのAPIと、F2で切り替える表示例は[スプライトの使い方](docs/Sprite.md)を参照してください。

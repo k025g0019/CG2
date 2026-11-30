@@ -1,4 +1,4 @@
-#pragma warning(push, 0)
+﻿#pragma warning(push, 0)
 #include <Windows.h>
 #include <array>
 #include <cassert>
@@ -34,6 +34,8 @@
 #include "base/CrashHandler.h"
 #include "base/DirectXCommon.h"
 #include "base/TextureManager.h"
+#include "base/SrvManager.h"
+#include "Application/SpriteScene.h"
 #include "base/WinApp.h"
 #include "debug/Imgui.h"
 #include "debug/Log.h"
@@ -53,13 +55,6 @@ using Microsoft::WRL::ComPtr;
 # pragma once
 constexpr double PI = 3.14159265358979323846;
 
-#ifdef USE_IMGUI
-#pragma warning(push, 0)
-#include "../imgui/imgui.h"
-#include "../imgui/imgui_impl_dx12.h"
-#include "../Imgui/imgui_impl_win32.h"
-#pragma warning(pop)
-#endif
 
 namespace {
 	//========================================
@@ -471,11 +466,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	ID3D12GraphicsCommandList* commandList =
 		directXCommon->GetCommandList();
 
-	ID3D12DescriptorHeap* srvDescriptorHeap =
-		directXCommon->GetSRVDescriptorHeap();
-
-	uint32_t srvDescriptorSize =
-		directXCommon->GetSRVDescriptorSize();
+	SrvManager srvManager;
+	srvManager.Initialize(directXCommon);
+	ImGuiManager imguiManager;
+	imguiManager.Initialize(winApp, directXCommon, &srvManager);
 	HRESULT hr = S_OK;
 	//ポインタ
 	Input* input = nullptr;
@@ -665,18 +659,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	directionalLightData->direction = {0.0f, -1.0f, 0.0f};
 	directionalLightData->intensity = 1.0f;
 
-	// 0はImGui、4はパーティクル用。テクスチャ管理には5以降を明示的に予約する。
-	constexpr UINT kParticleSrvIndex = 4;
-	constexpr UINT kFirstTextureSrvIndex = kParticleSrvIndex + 1;
 	TextureManager textureManager;
-	textureManager.Initialize(directXCommon, kFirstTextureSrvIndex,
-	                          DirectXCommon::kMaxSRVCount - kFirstTextureSrvIndex);
-	SpriteCommon spriteCommon;
-	//spriteCommon.Initialize(directXCommon);
+	textureManager.Initialize(directXCommon, &srvManager);
+	SpriteScene spriteScene;
+	spriteScene.Initialize(directXCommon, &textureManager);
 
 
 	//GameScene gameScene;
-	//if (!gameScene.Initialize(device, srvDescriptorHeap, srvDescriptorSize, kParticleSrvIndex, xAudio2)) {
+	//if (!gameScene.Initialize(device, &srvManager, xAudio2)) {
 	//return 1;
 	//}
 	Object3dCommon objectCommon;
@@ -730,11 +720,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	bool useFenceForFirstObject = false;
 
 	//GameScene gameScene;
-	//if (!gameScene.Initialize(device, srvDescriptorHeap, srvDescriptorSize, kParticleSrvIndex, xAudio2)) {
+	//if (!gameScene.Initialize(device, &srvManager, xAudio2)) {
 	//	return 1;
 	//}
 
-	//gameScene.InitializeSprites(&spriteCommon, &textureManager);
+	// 花火シーンのスプライト例を使う場合は、別途SpriteCommonを用意してInitializeSpritesへ渡す。
 
 	//------------------------------
 	// ルートシグネチャ生成
@@ -899,17 +889,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		//------------------------------
 		input->Update();
 
-#ifdef USE_IMGUI
-		ImGui_ImplDX12_NewFrame();
-		ImGui_ImplWin32_NewFrame();
-		ImGui::NewFrame();
-		if (input->TriggerKey(DIK_F1)) {
-			//gameScene.ToggleEditor();
-		}
-		const bool editorCapturesKeyboard = ImGui::GetIO().WantCaptureKeyboard;
-#else
-		constexpr bool editorCapturesKeyboard = false;
-#endif
+		imguiManager.Begin();
+		const bool editorCapturesKeyboard = imguiManager.WantsKeyboard();
 
 		if (!editorCapturesKeyboard) {
 			if (input->TriggerKey(DIK_ESCAPE)) {
@@ -919,7 +900,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				//gameScene.TogglePlayback();
 			}
 			if (input->TriggerKey(DIK_F2)) {
-				//gameScene.ToggleSprites();
+				spriteScene.ToggleVisible();
 			}
 			if (input->TriggerKey(DIK_F3)) {
 				useFenceForFirstObject = !useFenceForFirstObject;
@@ -972,9 +953,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			cameraTransform.rotate,
 			cameraTransform.translate
 		);
-		// 鏡面反射は現在の視点に依存するため、カメラ移動後に GPU へ送る。
-		lights.SetCameraPosition(cameraTransform.translate);
-		lights.Update();
 
 		viewMatrix = Inverse(cameraMatrix);
 
@@ -984,14 +962,20 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 #ifdef USE_IMGUI
 
-		if (PointLightData* light = lights.GetPointLight(0)) {
-			ImGui::DragFloat3("Point position", &light->position.x, 0.1f);
-			ImGui::DragFloat("Point intensity", &light->intensity, 0.1f, 0.0f);
-			ImGui::DragFloat("Point range", &light->range, 0.1f, 0.1f);
+		if (ImGui::Begin("Light Settings")) {
+			if (PointLightData* light = lights.GetPointLight(0)) {
+				ImGui::DragFloat3("Point position", &light->position.x, 0.1f);
+				ImGui::DragFloat("Point intensity", &light->intensity, 0.1f, 0.0f);
+				ImGui::DragFloat("Point range", &light->range, 0.1f, 0.1f);
+			}
 		}
-
-		ImGui::Render();
+		ImGui::End();
 #endif
+		spriteScene.Update();
+		// UIで編集したライトを、そのフレームの描画前にGPUへ反映する。
+		lights.SetCameraPosition(cameraTransform.translate);
+		lights.Update();
+		imguiManager.End();
 		//========================================
 		// 描画処理
 		//========================================
@@ -1000,6 +984,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		// 描画コマンド初期化
 		//------------------------------
 		directXCommon->PreDraw();
+		srvManager.PreDraw();
 
 
 		for (const Object3d& object : objects) {
@@ -1007,17 +992,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			objectCommon.ApplyDrawSettings(commandList);
 			object.Draw(commandList);
 		}
-#ifdef USE_IMGUI
-		ImDrawData* drawData = ImGui::GetDrawData();
-		if (drawData->DisplaySize.x > 0.0f && drawData->DisplaySize.y > 0.0f) {
-			// ウィンドウを拡縮しても、UI と3Dプレビューを同じバックバッファに合わせる。
-			drawData->FramebufferScale = {
-				WinApp::kClientWidth / drawData->DisplaySize.x,
-				WinApp::kClientHeight / drawData->DisplaySize.y
-			};
-			ImGui_ImplDX12_RenderDrawData(drawData, commandList);
-		}
-#endif
+		spriteScene.Draw();
+		imguiManager.Draw();
 
 		directXCommon->PostDraw();
 	}
@@ -1026,8 +1002,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//========================================
 	objectCommon.Finalize();
 	//gameScene.Finalize();
-	//spriteCommon.Finalize();
+	spriteScene.Finalize();
 	textureManager.Finalize();
+	imguiManager.Finalize();
+	srvManager.Finalize();
 	//if (sourceVoice != nullptr) {
 	//	sourceVoice->Stop(0);
 	//	sourceVoice->FlushSourceBuffers();

@@ -231,6 +231,9 @@
     <ClCompile Include="Engine\src\3d\LightGroup.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="Engine\src\3d\Camera.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Engine\include\base\CrashHandler.h">
@@ -314,11 +317,22 @@
     <ClInclude Include="Engine\include\3d\LightGroup.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="Engine\include\base\Camera.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Application\SpriteScene.cpp"><Filter>ソース ファイル\application</Filter></ClCompile>
-    <ClCompile Include="Engine\src\base\SrvManager.cpp"><Filter>ソース ファイル\engine\base</Filter></ClCompile>
-    <ClInclude Include="Application\SpriteScene.h"><Filter>ヘッダー ファイル\application</Filter></ClInclude>
-    <ClInclude Include="Engine\include\base\SrvManager.h"><Filter>ヘッダー ファイル\base</Filter></ClInclude>
+    <ClCompile Include="Application\SpriteScene.cpp">
+      <Filter>ソース ファイル\application</Filter>
+    </ClCompile>
+    <ClCompile Include="Engine\src\base\SrvManager.cpp">
+      <Filter>ソース ファイル\engine\base</Filter>
+    </ClCompile>
+    <ClInclude Include="Application\SpriteScene.h">
+      <Filter>ヘッダー ファイル\application</Filter>
+    </ClInclude>
+    <ClInclude Include="Engine\include\base\SrvManager.h">
+      <Filter>ヘッダー ファイル\base</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-﻿#pragma warning(push, 0)
+#pragma warning(push, 0)
 #include <Windows.h>
 #include <array>
 #include <cassert>
@@ -26,16 +26,16 @@
 #pragma warning(disable : 4820)
 
 #include <execution>
-
 #include "2d/SpriteCommon.h"
 #include "3d/Object3d.h"
 #include "3d/Object3dCommon.h"
 #include "3d/ParticleEffect.h"
+#include "Application/SpriteScene.h"
+#include "base/Camera.h"
 #include "base/CrashHandler.h"
 #include "base/DirectXCommon.h"
-#include "base/TextureManager.h"
 #include "base/SrvManager.h"
-#include "Application/SpriteScene.h"
+#include "base/TextureManager.h"
 #include "base/WinApp.h"
 #include "debug/Imgui.h"
 #include "debug/Log.h"
@@ -66,12 +66,6 @@ namespace {
 	// 頂点・マテリアルデータ
 	//------------------------------
 
-	// 変換行列データ
-	struct Transforms {
-		Vector3 scale;
-		Vector3 rotate;
-		Vector3 translate;
-	};
 
 	// 頂点データ
 	struct VertexData {
@@ -822,13 +816,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//------------------------------
 	ModelData modelData = LoadObjFile("resources/obj", "multiMesh.obj");
 
-	// 発射位置と開花位置を同時に見られるショー用の初期視点。
-	constexpr Vector3 kShowCameraPosition{0.0f, 0.0f, -10.0f};
-	Transforms cameraTransform{
-		.scale = {1.0f, 1.0f, 1.0f},
-		.rotate = {0.0f, 0.0f, 0.0f},
-		.translate = kShowCameraPosition
-	};
 
 	ComPtr<ID3D12Resource> modelVertexResource;
 	modelVertexResource.Attach(CreateBufferResource(
@@ -852,18 +839,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//------------------------------
 	// カメラ・GPU同期初期化
 	//------------------------------
-	Matrix4x4 cameraMatrix = MakeAffineMatrix(
-		cameraTransform.scale, cameraTransform.rotate, cameraTransform.translate);
-	Matrix4x4 viewMatrix = Inverse(cameraMatrix);
-	Matrix4x4 projectionMatrix = MakePerspectiveFovMatrix(
-		0.65f,
-		static_cast<float>(WinApp::kClientWidth) / static_cast<float>(WinApp::kClientHeight),
-		0.1f,
-		200.0f);
-	constexpr float cameraMoveSpeed = 0.1f;
-	constexpr float cameraRotateSpeed = 0.02f;
 
-
+	auto camera = new Camera();
+	camera->SetTranslate({0.0f, 0.0f, -10.0f});
+	camera->SetRotate({0.0f, 0.0f, 0.0f});
 	const ParticleEffect::DrawContext particleDrawContext{
 		.material = particleMaterialResource.Get(),
 		.light = directionalLightResource.Get(),
@@ -872,6 +851,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		.vertexCount = static_cast<UINT>(modelData.vertices.size())
 	};
 
+	float cameraRotateSpeed = 0.02f;
+	float cameraMoveSpeed = 0.1f;
 	//========================================
 	// メインループ
 	//========================================
@@ -908,57 +889,54 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 
 			if (input->PushKey(DIK_LEFT)) {
-				cameraTransform.rotate.y -= cameraRotateSpeed;
+				camera->SetRotate({
+					camera->GetRotate().x, camera->GetRotate().y - cameraRotateSpeed, camera->GetRotate().z
+				});
 			}
 			if (input->PushKey(DIK_RIGHT)) {
-				cameraTransform.rotate.y += cameraRotateSpeed;
+				camera->SetRotate({
+					camera->GetRotate().x, camera->GetRotate().y + cameraRotateSpeed, camera->GetRotate().z
+				});
 			}
 			if (input->PushKey(DIK_UP)) {
-				cameraTransform.rotate.x -= cameraRotateSpeed;
+				camera->SetRotate({
+					camera->GetRotate().x - cameraRotateSpeed, camera->GetRotate().y, camera->GetRotate().z
+				});
 			}
 			if (input->PushKey(DIK_DOWN)) {
-				cameraTransform.rotate.x += cameraRotateSpeed;
+				camera->SetRotate({
+					camera->GetRotate().x + cameraRotateSpeed, camera->GetRotate().y, camera->GetRotate().z
+				});
 			}
 
 			if (input->PushKey(DIK_A)) {
-				cameraTransform.translate.x -= cameraMoveSpeed;
+				camera->SetTranslate(camera->GetTranslate() - Vector3(cameraMoveSpeed, 0.0f, 0.0f));
 			}
 			if (input->PushKey(DIK_D)) {
-				cameraTransform.translate.x += cameraMoveSpeed;
+				camera->SetTranslate(camera->GetTranslate() + Vector3(cameraMoveSpeed, 0.0f, 0.0f));
 			}
 			if (input->PushKey(DIK_Q)) {
-				cameraTransform.translate.y += cameraMoveSpeed;
+				camera->SetTranslate(camera->GetTranslate() + Vector3(0.0f, cameraMoveSpeed, 0.0f));
 			}
 			if (input->PushKey(DIK_E)) {
-				cameraTransform.translate.y -= cameraMoveSpeed;
+				camera->SetTranslate(camera->GetTranslate() - Vector3(0.0f, cameraMoveSpeed, 0.0f));
 			}
 			if (input->PushKey(DIK_W)) {
-				cameraTransform.translate.z += cameraMoveSpeed;
+				camera->SetTranslate(camera->GetTranslate() + Vector3(0.0f, 0.0f, cameraMoveSpeed));
 			}
 			if (input->PushKey(DIK_S)) {
-				cameraTransform.translate.z -= cameraMoveSpeed;
+				camera->SetTranslate(camera->GetTranslate() - Vector3(0.0f, 0.0f, cameraMoveSpeed));
 			}
 
 			if (input->TriggerKey(DIK_RETURN)) {
-				cameraTransform.rotate = {0.0f, 0.0f, 0.0f};
-				cameraTransform.translate = kShowCameraPosition;
+				camera->SetRotate({0.0f, 0.0f, 0.0f});
+				camera->SetTranslate({0.0f, 0.0f, 0.0f});
 			}
 		}
-
-		//------------------------------
-		// 座標・シェーダー入力更新
-		//------------------------------
-		cameraMatrix = MakeAffineMatrix(
-			cameraTransform.scale,
-			cameraTransform.rotate,
-			cameraTransform.translate
-		);
-
-		viewMatrix = Inverse(cameraMatrix);
-
-		const Matrix4x4 viewProjectionMatrix = Multiply(viewMatrix, projectionMatrix);
+		camera->Update();
+		const Matrix4x4 viewProjectionInverseMatrix = camera->GetViewProjectionMatrix();
 		for (Object3d& object : objects) {
-			object.Update(viewProjectionMatrix);
+			object.Update(viewProjectionInverseMatrix);
 		}
 #ifdef USE_IMGUI
 
@@ -973,7 +951,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 #endif
 		spriteScene.Update();
 		// UIで編集したライトを、そのフレームの描画前にGPUへ反映する。
-		lights.SetCameraPosition(cameraTransform.translate);
+		lights.SetCameraPosition(camera->GetTranslate());
 		lights.Update();
 		imguiManager.End();
 		//========================================

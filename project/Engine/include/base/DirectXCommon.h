@@ -79,6 +79,8 @@ public:
 
 	void ResetCommandList();
 	void ExecuteCommandListAndWait();
+	// シーンや共有リソースを解放する前に、GPU の参照終了を待つ。
+	void WaitForGPU();
 
 private:
 	//------------------------------
@@ -102,13 +104,6 @@ private:
 
 	void InitializeFixFPS();
 	void UpdateFixFPS();
-
-
-	//------------------------------
-	// GPU同期処理
-	//------------------------------
-
-	void WaitForGPU();
 
 
 	//------------------------------

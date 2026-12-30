@@ -3,6 +3,10 @@
 [![ReleaseBuild](https://github.com/k025g0019/CG2/actions/workflows/ReleaseBuild.yml/badge.svg)](https://github.com/k025g0019/CG2/actions/workflows/ReleaseBuild.yml)
 [![.github/workflows/CheckUnwantedFiles.yml](https://github.com/k025g0019/CG2/actions/workflows/CheckUnwantedFiles.yml/badge.svg)](https://github.com/k025g0019/CG2/actions/workflows/CheckUnwantedFiles.yml)
 
+## 第10章の確認課題
+
+ゲーム全体を `Framework → Game → ModelScene` に分け、`main.cpp` を10行に整理しました。現在の起動経路はモデル・ライト・スプライトの確認画面です。[構成・操作・確認状況](docs/Chapter10.md)を参照してください。
+
 ## 第07章の確認課題
 
 現在の起動経路にはスプライト操作用のSpriteSceneを追加しています。Debug / Developmentの **Sprite Settings** で位置・大きさ・回転・色を編集し、公式デモも表示できます。**F2** でスプライトの表示を切り替えます。[実装メモと確認手順](docs/Chapter07.md)を参照してください。

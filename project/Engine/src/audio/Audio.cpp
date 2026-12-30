@@ -2,6 +2,7 @@
 
 #include <Windows.h>
 #include <mfapi.h>
+#include <mfidl.h>
 #include <mfreadwrite.h>
 #include <xaudio2.h>
 #include <wrl/client.h>

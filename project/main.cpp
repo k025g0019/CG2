@@ -1,4 +1,4 @@
-#pragma warning(push, 0)
+﻿#pragma warning(push, 0)
 #include <Windows.h>
 #include <array>
 #include <cassert>
@@ -12,7 +12,6 @@
 #include <dxcapi.h>
 #include <dxgi1_6.h>
 #include <dxgidebug.h>
-#include <xaudio2.h>
 #pragma warning(disable : 4820)
 #include <filesystem>
 #include <format>
@@ -22,6 +21,7 @@
 #include <string>
 #include <vector>
 #include <wrl.h>
+
 #pragma warning(pop)
 #pragma warning(disable : 4820)
 
@@ -44,12 +44,12 @@
 #include "math/Vector&Matrix.h"
 #include "math/Vector.h"
 #include "motion/StringUtility.h"
+#include "audio/Audio.h"
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "dxguid.lib")
 #pragma comment(lib, "dxcompiler.lib")
 #pragma comment(lib, "dinput8.lib")
-#pragma comment(lib, "xaudio2.lib")
 
 using Microsoft::WRL::ComPtr;
 # pragma once
@@ -106,37 +106,6 @@ namespace {
 	};
 
 	//========================================
-	// 音声データ定義
-	//========================================
-
-
-	// WAVEファイル構造体定義
-
-	struct ChunkHeader {
-		char id[4];
-		int32_t size;
-	};
-
-	// RIFFヘッダ構造体定義
-	struct RiffHeader {
-		ChunkHeader chunk;
-		char type[4];
-	};
-
-	// fmtチャンク構造体定義
-	struct FormatChunk {
-		ChunkHeader chunk;
-		WAVEFORMATEX format;
-	};
-
-	// dataチャンク構造体定義
-	struct SoundData {
-		WAVEFORMATEX wfex;
-		BYTE* pBuffer;
-		uint32_t bufferSize;
-	};
-
-	//========================================
 	// 補助関数宣言
 	//========================================
 
@@ -146,12 +115,6 @@ namespace {
 	ID3D12Resource* CreateBufferResource(ID3D12Device* device, size_t sizeInBytes);
 	MaterialData LoadMaterialTemplateFile(const std::string& directoryPath, const std::string& filename);
 	ModelData LoadObjFile(const std::string& directoryPath, const std::string& filename);
-
-	//------------------------------
-	// 音声読み込み
-	//------------------------------
-	SoundData SoundLoadWave(const char* filePath);
-	void SoundUnload(SoundData* soundData);
 
 	//------------------------------
 	// 汎用バッファ生成
@@ -345,60 +308,7 @@ namespace {
 	}
 
 
-	//========================================
-	// WAV音声管理処理
-	//========================================
 
-	//------------------------------
-	// WAV読み込み
-	//------------------------------
-	// RIFF/WAVEの各チャンクを読み、XAudio2へ渡せる音声データを作る。
-	SoundData SoundLoadWave(const char* filePath) {
-		SoundData soundData{};
-
-		std::ifstream file(filePath, std::ios_base::binary);
-		assert(file.is_open());
-
-		RiffHeader riff{};
-		file.read(reinterpret_cast<char*>(&riff), sizeof(riff));
-		assert(std::strncmp(riff.chunk.id, "RIFF", 4) == 0);
-		assert(std::strncmp(riff.type, "WAVE", 4) == 0);
-
-		FormatChunk format{};
-		file.read(reinterpret_cast<char*>(&format), sizeof(ChunkHeader));
-		assert(std::strncmp(format.chunk.id, "fmt ", 4) == 0);
-		assert(format.chunk.size >= 0);
-		assert(static_cast<size_t>(format.chunk.size) <= sizeof(format.format));
-		file.read(reinterpret_cast<char*>(&format.format), format.chunk.size);
-
-		ChunkHeader data{};
-		file.read(reinterpret_cast<char*>(&data), sizeof(data));
-		while (std::strncmp(data.id, "data", 4) != 0) {
-			file.seekg(data.size, std::ios_base::cur);
-			file.read(reinterpret_cast<char*>(&data), sizeof(data));
-		}
-
-		assert(data.size >= 0);
-		uint32_t dataSize = static_cast<uint32_t>(data.size);
-		auto pBuffer = new char[dataSize];
-		file.read(pBuffer, dataSize);
-
-		soundData.wfex = format.format;
-		soundData.pBuffer = reinterpret_cast<BYTE*>(pBuffer);
-		soundData.bufferSize = dataSize;
-		return soundData;
-	}
-
-	//------------------------------
-	// WAVメモリ解放
-	//------------------------------
-	void SoundUnload(SoundData* soundData) {
-		// SoundLoadWaveで確保した波形データの所有権をここで解放する。
-		assert(soundData != nullptr);
-		delete[] soundData->pBuffer;
-		soundData->pBuffer = nullptr;
-		soundData->bufferSize = 0u;
-	}
 }
 
 #pragma warning(push)
@@ -477,40 +387,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//------------------------------
 	// 音声初期化・再生開始
 	//------------------------------
-	IXAudio2* xAudio2 = nullptr;
-	hr = XAudio2Create(&xAudio2, 0, XAUDIO2_DEFAULT_PROCESSOR);
-	assert(SUCCEEDED(hr));
-	if (FAILED(hr) || xAudio2 == nullptr) {
-		return 1;
+	Audio* audio_ = new Audio();
+	uint32_t bgmSoundHandle = Audio::kInvalidSoundHandle;
+	if (audio_->Initialize()) {
+		// 読み込みは初期化時の 1 回だけ行い、再生時にはこのハンドルを渡す。
+		bgmSoundHandle = audio_->LoadSound("resources/sound/maou_19_12345.wav");
+	} else {
+		Log(logStream, "Audio initialization failed. Sound is disabled.");
 	}
-
-	IXAudio2MasteringVoice* masterVoice = nullptr;
-	hr = xAudio2->CreateMasteringVoice(&masterVoice);
-	assert(SUCCEEDED(hr));
-	if (FAILED(hr) || masterVoice == nullptr) {
-		xAudio2->Release();
-		return 1;
-	}
-
-	//SoundData soundData = SoundLoadWave("resources/sound/maou_19_12345.wav");
-	//IXAudio2SourceVoice* sourceVoice = nullptr;
-	//hr = xAudio2->CreateSourceVoice(&sourceVoice, &soundData.wfex);
-	//assert(SUCCEEDED(hr));
-	//if (FAILED(hr) || sourceVoice == nullptr) {
-	//	SoundUnload(&soundData);
-	//	masterVoice->DestroyVoice();
-	//	xAudio2->Release();
-	//	return 1;
-	//}
-
-	//XAUDIO2_BUFFER soundBuffer{};
-	//soundBuffer.pAudioData = soundData.pBuffer;
-	//soundBuffer.AudioBytes = soundData.bufferSize;
-	//soundBuffer.Flags = XAUDIO2_END_OF_STREAM;
-	//hr = sourceVoice->SubmitSourceBuffer(&soundBuffer);
-	//assert(SUCCEEDED(hr));
-	//hr = sourceVoice->Start(0);
-	//assert(SUCCEEDED(hr));
 
 
 	ComPtr<IDxcBlob> vertexShaderBlob = CompileShader(
@@ -723,6 +607,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//------------------------------
 	// ルートシグネチャ生成
 	//------------------------------
+
+
 	hr = D3D12SerializeRootSignature(
 		&descriptionRootSignature, D3D_ROOT_SIGNATURE_VERSION_1, signatureBlob.GetAddressOf(),
 		errorBlob.GetAddressOf());
@@ -850,7 +736,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		.vertexBuffer = modelVertexBufferView,
 		.vertexCount = static_cast<UINT>(modelData.vertices.size())
 	};
-
+	audio_->PlaySounds(bgmSoundHandle, false, 1.0f);
 	float cameraRotateSpeed = 0.02f;
 	float cameraMoveSpeed = 0.1f;
 	//========================================
@@ -869,6 +755,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		// 入力更新
 		//------------------------------
 		input->Update();
+		audio_->Update();
 
 		imguiManager.Begin();
 		const bool editorCapturesKeyboard = imguiManager.WantsKeyboard();
@@ -984,21 +871,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	textureManager.Finalize();
 	imguiManager.Finalize();
 	srvManager.Finalize();
-	//if (sourceVoice != nullptr) {
-	//	sourceVoice->Stop(0);
-	//	sourceVoice->FlushSourceBuffers();
-	//	sourceVoice->DestroyVoice();
-	//}
-	//SoundUnload(&soundData);
-
-	if (masterVoice != nullptr) {
-		masterVoice->DestroyVoice();
-	}
-	if (xAudio2 != nullptr) {
-		xAudio2->Release();
-		xAudio2 = nullptr;
-	}
-
+	audio_->Finalize();
+	delete audio_;
+	audio_ = nullptr;
 	// 入力解放
 	delete input;
 	input = nullptr;

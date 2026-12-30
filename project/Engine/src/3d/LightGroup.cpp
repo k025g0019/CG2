@@ -1,4 +1,4 @@
-﻿#include "3d/LightGroup.h"
+#include "3d/LightGroup.h"
 
 
 #include <cmath>
@@ -26,7 +26,7 @@ bool LightGroup::Initialize(ID3D12Device* device) {
 	heap.Type = D3D12_HEAP_TYPE_UPLOAD;
 	D3D12_RESOURCE_DESC desc{};
 	desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-	desc.Width = (sizeof(ConstBufferDataLightGroup) + 255) & ~size_t(255);
+	desc.Width = (sizeof(ConstBufferDataLightGroup) + 255) & ~static_cast<size_t>(255);
 	desc.Height = 1;
 	desc.DepthOrArraySize = 1;
 	desc.MipLevels = 1;
